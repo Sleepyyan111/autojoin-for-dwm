@@ -4,39 +4,65 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local TARGET_OWNER = "YouAreEvadingTaxes"
 
-local queueTeleport =
-    queue_on_teleport
-
-if queueTeleport then
-    queueTeleport([[
-        loadstring(game:HttpGet("YOUR_SCRIPT_URL"))()
-    ]])
-else
-    warn("Teleport queue function unavailable.")
-end
-
--- Read ping once
 local player = Players.LocalPlayer
-local pingLabel = player.PlayerGui
-    :WaitForChild("WorldInfo")
-    :WaitForChild("InfoFrame")
-    :WaitForChild("ServerInfo")
-    :WaitForChild("ServerRegion")
-    :WaitForChild("PingIcon")
-    :WaitForChild("Ping")
 
-local ping = tonumber(pingLabel.Text:match("%d+"))
-print("Current ping:", ping or "Unavailable")
+-- Safely find an object with a timeout
+local function getChild(parent, name, timeout)
+    local success, result = pcall(function()
+        return parent:WaitForChild(name, timeout or 10)
+    end)
 
--- Always attempt joining
-local remote = ReplicatedStorage.Requests.PrivateServer
+    if success then
+        return result
+    end
 
-local success, result = pcall(function()
-    return remote:InvokeServer("Join", TARGET_OWNER)
-end)
-
-if success then
-    print(result and result.Message or "Join attempted")
-else
-    warn("Join failed:", result)
+    warn("Failed to find " .. name .. ": " .. tostring(result))
+    return nil
 end
+
+-- Start menu
+local requests = getChild(ReplicatedStorage, "Requests")
+local startMenu = requests and getChild(requests, "StartMenu")
+local startRemote = startMenu and getChild(startMenu, "Start")
+
+if startRemote and startRemote:IsA("RemoteEvent") then
+    local success, err = pcall(function()
+        startRemote:FireServer()
+    end)
+
+    if not success then
+        warn("Start failed:", err)
+    end
+else
+    warn("Start RemoteEvent unavailable")
+end
+
+-- Read ping
+local function readPing()
+    local gui = getChild(player, "PlayerGui")
+    local worldInfo = gui and getChild(gui, "WorldInfo")
+    local infoFrame = worldInfo and getChild(worldInfo, "InfoFrame")
+    local serverInfo = infoFrame and getChild(infoFrame, "ServerInfo")
+    local region = serverInfo and getChild(serverInfo, "ServerRegion")
+    local pingIcon = region and getChild(region, "PingIcon")
+    local pingLabel = pingIcon and getChild(pingIcon, "Ping")
+
+    if not pingLabel or not pingLabel:IsA("TextLabel") then
+        warn("Ping label unavailable")
+        return nil
+    end
+
+    local ping = tonumber(pingLabel.Text:match("%d+"))
+
+    if ping then
+        print("Current ping:", ping)
+    else
+        warn("Ping unavailable:", pingLabel.Text)
+    end
+
+    return ping
+end
+
+local ping = readPing()
+
+print("Initialization complete")
